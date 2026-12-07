@@ -80,10 +80,31 @@ test('cancels queued jobs and appends one retry per original attempt', () => {
     jobs.finish(3, 'failed');
     assert.equal(jobs.retry(3), 5);
     assert.deepEqual(jobs.claimNext(), { id: 4, job: { ...job, eventId: 'b' } });
-    assert.deepEqual(jobs.list(4, 2).map(row => [row.id, row.state, row.retriedBy]),
+    assert.deepEqual(jobs.list(2, 2).map(row => [row.id, row.state, row.retriedBy]),
       [[3, 'failed', 5], [2, 'cancelled', 4]]);
     assert.equal(jobs.retry(1), 6);
-    assert.equal(jobs.list(undefined, 1)[0].retryOf, 1);
+    assert.equal(jobs.total(), 6);
+    assert.deepEqual(jobs.list(0, 2).map(row => row.id), [6, 5]);
+    assert.equal(jobs.list(0, 1)[0].retryOf, 1);
+    assert.deepEqual(jobs.list(6, 10), []);
+  } finally {
+    jobs.close();
+  }
+});
+
+test('pages jobs from newest to oldest with a stable total', () => {
+  const jobs = new PrintJobs(':memory:');
+  try {
+    for (let event = 1; event <= 45; event++) {
+      jobs.enqueue({
+        viewerNumber: 1, nickname: '观众', content: '12.5', roomId: '123',
+        eventId: String(event), timestamp: event,
+      });
+    }
+    assert.equal(jobs.total(), 45);
+    assert.deepEqual(jobs.list(0, 20).map(row => row.id), Array.from({ length: 20 }, (_, index) => 45 - index));
+    assert.deepEqual(jobs.list(40, 20).map(row => row.id), [5, 4, 3, 2, 1]);
+    assert.deepEqual(jobs.list(45, 20), []);
   } finally {
     jobs.close();
   }

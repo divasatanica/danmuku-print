@@ -97,7 +97,7 @@ try {
 
 export function makeTestLabel() {
   const commands = [
-    'SIZE 50 mm,30 mm',
+    'SIZE 40 mm,30 mm',
     'GAP 2 mm,0 mm',
     'CLS',
     'TEXT 24,24,"3",0,1,1,"TSPL TEST"',

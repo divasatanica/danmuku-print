@@ -27,7 +27,13 @@ type JobRow = PrintJob & {
   retriedBy: number | null;
 };
 export type ListedJob = Omit<JobRow, 'state'> & { state: JobState | 'unconfirmed' };
-export type JobPage = { jobs: ListedJob[]; nextBefore: number | null };
+export type JobPage = {
+  jobs: ListedJob[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+};
 
 export class PrintJobs {
   private readonly db: DatabaseSync;
@@ -63,16 +69,18 @@ export class PrintJobs {
     `).run(job.viewerNumber, job.nickname, job.content, job.roomId, job.eventId, job.timestamp);
   }
 
-  list(before: number | undefined, limit: number): JobRow[] {
-    const query = this.db.prepare(`
+  list(offset: number, limit: number): JobRow[] {
+    return this.db.prepare(`
       SELECT job.id, job.viewer_number AS viewerNumber, job.nickname, job.content,
              job.room_id AS roomId, job.event_id AS eventId, job.timestamp, job.state,
              job.created_at AS createdAt, job.retry_of AS retryOf, retry.id AS retriedBy
       FROM print_jobs job LEFT JOIN print_jobs retry ON retry.retry_of = job.id
-      ${before === undefined ? '' : 'WHERE job.id < ?'}
-      ORDER BY job.id DESC LIMIT ?
-    `);
-    return (before === undefined ? query.all(limit) : query.all(before, limit)) as unknown as JobRow[];
+      ORDER BY job.id DESC LIMIT ? OFFSET ?
+    `).all(limit, offset) as unknown as JobRow[];
+  }
+
+  total(): number {
+    return this.db.prepare('SELECT COUNT(*) AS total FROM print_jobs').get()!.total as number;
   }
 
   has(id: number): boolean {

@@ -10,32 +10,50 @@ const labels: Record<ListedJob['state'], string> = {
   unconfirmed: '待确认',
 };
 const dateTime = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'medium' });
+const pageSizes = [10, 20, 50, 100];
+const defaultPageSize = 20;
 
 export function JobsPage() {
-  const [cursors, setCursors] = useState<number[]>([]);
-  const before = cursors.at(-1);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(defaultPageSize);
   return (
     <section className="card" aria-labelledby="jobs-heading">
       <h2 id="jobs-heading">打印任务</h2>
       <p className="hint">任务按编号从新到旧排列。取消只适用于排队中的任务，重新运行会创建一条新任务。</p>
-      <JobsTable key={before ?? 'latest'} before={before}
-        previous={before === undefined ? undefined : () => setCursors(items => items.slice(0, -1))}
-        next={cursor => setCursors(items => [...items, cursor])} />
+      <JobsTable page={page} pageSize={pageSize}
+        onPageChange={setPage}
+        onPageSizeChange={size => { setPageSize(size); setPage(1); }} />
     </section>
   );
 }
 
-function JobsTable({ before, previous, next }: {
-  before: number | undefined;
-  previous?: () => void;
-  next: (cursor: number) => void;
+function pageItems(current: number, totalPages: number): (number | 'gap')[] {
+  const pages = new Set<number>([1, totalPages]);
+  for (let page = Math.max(1, current - 2); page <= Math.min(totalPages, current + 2); page++) {
+    pages.add(page);
+  }
+  const sorted = [...pages].sort((a, b) => a - b);
+  const items: (number | 'gap')[] = [];
+  sorted.forEach((page, index) => {
+    if (index > 0 && page - sorted[index - 1] > 1) items.push('gap');
+    items.push(page);
+  });
+  return items;
+}
+
+function JobsTable({ page, pageSize, onPageChange, onPageSizeChange }: {
+  page: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
 }) {
-  const [page, setPage] = useState<JobPage>();
+  const [data, setData] = useState<JobPage>();
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const runningAction = useRef(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (busy) return;
@@ -43,13 +61,14 @@ function JobsTable({ before, previous, next }: {
     let timer: ReturnType<typeof setTimeout>;
     async function refresh() {
       try {
-        const path = before === undefined ? '/api/jobs' : `/api/jobs?before=${before}`;
-        const response = await fetch(path, { signal: controller.signal });
+        const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+        const response = await fetch(`/api/jobs?${query}`, { signal: controller.signal });
         if (!response.ok) throw new Error('无法读取打印任务。');
         const result: JobPage = await response.json();
         if (!controller.signal.aborted) {
-          setPage(result);
+          setData(result);
           setLoadError('');
+          if (result.page !== page) onPageChange(result.page);
         }
       } catch {
         if (!controller.signal.aborted) setLoadError('无法读取打印任务，正在重试。');
@@ -61,7 +80,11 @@ function JobsTable({ before, previous, next }: {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [before, busy]);
+  }, [page, pageSize, busy, onPageChange]);
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [page, pageSize]);
 
   async function runAction(job: ListedJob, action: 'retry' | 'cancel') {
     if (runningAction.current) return;
@@ -85,7 +108,7 @@ function JobsTable({ before, previous, next }: {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || '操作失败。');
       setNotice(action === 'retry' ? `已创建重跑任务 #${result.id}。` : `已取消任务 #${job.id}。`);
-      setPage(current => current && ({
+      setData(current => current && ({
         ...current,
         jobs: current.jobs.map(row => row.id !== job.id ? row : action === 'cancel'
           ? { ...row, state: 'cancelled' }
@@ -103,17 +126,17 @@ function JobsTable({ before, previous, next }: {
     <>
       <div role="alert">{(actionError || loadError) && <p className="notice">{actionError || loadError}</p>}</div>
       <div role="status">{notice && <p className="hint">{notice}</p>}</div>
-      {!page && !loadError && <p role="status">正在读取打印任务…</p>}
-      {page?.jobs.length === 0 && <p>暂无打印任务。</p>}
-      {!!page?.jobs.length && (
-        <div className="jobs-scroll" tabIndex={0} role="region" aria-labelledby="jobs-heading">
+      {!data && !loadError && <p role="status">正在读取打印任务…</p>}
+      {data?.jobs.length === 0 && <p>暂无打印任务。</p>}
+      {!!data?.jobs.length && (
+        <div className="jobs-scroll" tabIndex={0} role="region" aria-labelledby="jobs-heading" ref={scrollRef}>
           <table className="jobs-table" aria-labelledby="jobs-heading">
             <thead><tr>
               <th scope="col">编号</th><th scope="col">弹幕与详情</th><th scope="col">状态</th>
               <th scope="col">入队时间</th><th scope="col">操作</th>
             </tr></thead>
             <tbody>
-              {page.jobs.map(job => (
+              {data.jobs.map(job => (
                 <tr key={job.id}>
                   <th scope="row">#{job.id}</th>
                   <td className="job-content">
@@ -152,12 +175,32 @@ function JobsTable({ before, previous, next }: {
           </table>
         </div>
       )}
-      {page && (previous || page.nextBefore !== null) && (
-        <div className="actions jobs-pagination">
-          <button type="button" className="secondary" disabled={busy || !previous} onClick={previous}>上一页</button>
-          <button type="button" className="secondary" disabled={busy || page.nextBefore === null}
-            onClick={() => { if (page.nextBefore !== null) next(page.nextBefore); }}>下一页</button>
-        </div>
+      {data && data.total > 0 && (
+        <nav className="jobs-pagination" aria-label="打印任务分页">
+          <p className="jobs-summary">
+            共 {data.total} 条 · 第 {data.page} / {data.totalPages} 页
+          </p>
+          <div className="page-buttons">
+            <button type="button" className="secondary" disabled={busy || data.page <= 1}
+              onClick={() => onPageChange(data.page - 1)}>上一页</button>
+            {pageItems(data.page, data.totalPages).map((item, index) => item === 'gap'
+              ? <span className="page-gap" key={`gap-${index}`} aria-hidden="true">…</span>
+              : item === data.page
+                ? <span className="page-current" key={item} aria-current="page">{item}</span>
+                : <button type="button" className="secondary" key={item}
+                  aria-label={`第 ${item} 页`} disabled={busy}
+                  onClick={() => onPageChange(item)}>{item}</button>)}
+            <button type="button" className="secondary" disabled={busy || data.page >= data.totalPages}
+              onClick={() => onPageChange(data.page + 1)}>下一页</button>
+          </div>
+          <label className="page-size">
+            每页
+            <select value={pageSize} disabled={busy}
+              onChange={event => onPageSizeChange(Number(event.target.value))}>
+              {pageSizes.map(size => <option key={size} value={size}>{size} 条</option>)}
+            </select>
+          </label>
+        </nav>
       )}
     </>
   );

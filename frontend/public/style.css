@@ -31,8 +31,8 @@ dd { font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; ma
 .field { display: grid; gap: .25rem; margin-block: 1rem; }
 label { font-weight: 600; }
 .hint { margin: .25rem 0 0; }
-input, textarea, button { font: inherit; }
-input, textarea { width: 100%; border: 1px solid #899e94; border-radius: .375rem; padding: .5rem .75rem; color: inherit; background: white; }
+input, textarea, select, button { font: inherit; }
+input, textarea, select { width: 100%; border: 1px solid #899e94; border-radius: .375rem; padding: .5rem .75rem; color: inherit; background: white; }
 textarea { resize: vertical; }
 input:read-only, textarea:read-only { background: #f2f5f2; }
 button { color: white; background: var(--accent); border: 1px solid var(--accent); border-radius: .375rem; min-height: 2.75rem; padding: .5rem .875rem; cursor: pointer; }
@@ -65,7 +65,14 @@ button:disabled { opacity: .55; cursor: default; }
 .job-message { margin: .5rem 0; white-space: pre-wrap; }
 .job-details { margin: 0; }
 .job-details dd { font: inherit; }
-.jobs-pagination { margin-block-start: 1rem; }
+.jobs-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-block-start: 1rem; }
+.jobs-summary { margin: 0; color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.page-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem; }
+.page-buttons button, .page-current { min-width: 2.75rem; padding-inline: .625rem; text-align: center; font-variant-numeric: tabular-nums; }
+.page-current { display: inline-block; padding-block: .5rem; border: 1px solid var(--accent); border-radius: .375rem; color: white; background: var(--accent); }
+.page-gap { color: var(--muted); padding-inline: .25rem; }
+.page-size { display: inline-flex; align-items: center; gap: .5rem; font-size: .875rem; white-space: nowrap; }
+.page-size select { width: auto; min-height: 2.75rem; padding-block: .25rem; }
 
 @container (max-width: 46rem) {
   .jobs-table { min-width: 0; }

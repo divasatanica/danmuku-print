@@ -81,18 +81,36 @@ function positiveId(value: string): number {
   return id;
 }
 
+function positiveQuery(value: string | null, fallback: number, name: string, max?: number): number {
+  if (value === null) return fallback;
+  const number = Number(value);
+  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(number) || (max !== undefined && number > max)) {
+    throw new InputError(max === undefined ? `${name}必须是正整数。` : `${name}必须是 1 到 ${max} 之间的整数。`);
+  }
+  return number;
+}
+
+const defaultPageSize = 20;
+const maxPageSize = 100;
+
 function jobPage(query: string): JobPage {
-  const cursor = new URLSearchParams(query).get('before');
-  const pageSize = 25;
-  const rows = jobs.list(cursor === null ? undefined : positiveId(cursor), pageSize + 1);
+  const params = new URLSearchParams(query);
+  const requestedPage = positiveQuery(params.get('page'), 1, '页码');
+  const pageSize = positiveQuery(params.get('pageSize'), defaultPageSize, '每页数量', maxPageSize);
+  const total = jobs.total();
+  const totalPages = Math.ceil(total / pageSize);
+  const pageNumber = totalPages === 0 ? 1 : Math.min(requestedPage, totalPages);
+  const rows = jobs.list((pageNumber - 1) * pageSize, pageSize);
   const active = listener.currentPrintId();
-  const page = rows.slice(0, pageSize);
   return {
-    jobs: page.map(job => ({
+    jobs: rows.map(job => ({
       ...job,
       state: job.state === 'printing' && job.id !== active ? 'unconfirmed' : job.state,
     })),
-    nextBefore: rows.length > pageSize ? page.at(-1)!.id : null,
+    page: pageNumber,
+    pageSize,
+    total,
+    totalPages,
   };
 }
 
