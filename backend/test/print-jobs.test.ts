@@ -92,6 +92,41 @@ test('cancels queued jobs and appends one retry per original attempt', () => {
   }
 });
 
+test('counts finished jobs within the server-local day range', (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'print-jobs-day-'));
+  const path = join(directory, 'print.sqlite');
+  const jobs = new PrintJobs(path);
+  const raw = new DatabaseSync(path);
+  t.after(() => {
+    raw.close();
+    jobs.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const job = {
+    viewerNumber: 1, nickname: '观众', content: '12.5', roomId: '123', timestamp: 42,
+  };
+  for (const eventId of ['ok', 'bad', 'cancelled', 'waiting']) jobs.enqueue({ ...job, eventId });
+
+  const succeeded = jobs.claimNext()!;
+  jobs.finish(succeeded.id, 'succeeded');
+  const failed = jobs.claimNext()!;
+  jobs.finish(failed.id, 'failed');
+  jobs.cancel(3);
+
+  const noon = new Date();
+  noon.setHours(12, 0, 0, 0);
+  assert.deepEqual(jobs.dayCounts(noon), { succeeded: 1, failed: 1 });
+  const tomorrow = new Date(noon);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  assert.deepEqual(jobs.dayCounts(tomorrow), { succeeded: 0, failed: 0 });
+
+  // 升级前的任务 created_at 为 NULL，统计时回退到入队时的 timestamp。
+  raw.prepare('UPDATE print_jobs SET created_at = NULL, timestamp = ? WHERE id = 1').run(noon.getTime());
+  assert.deepEqual(jobs.dayCounts(noon), { succeeded: 1, failed: 1 });
+  raw.prepare('UPDATE print_jobs SET timestamp = ? WHERE id = 1').run(noon.getTime() - 86_400_000);
+  assert.deepEqual(jobs.dayCounts(noon), { succeeded: 0, failed: 1 });
+});
+
 test('pages jobs from newest to oldest with a stable total', () => {
   const jobs = new PrintJobs(':memory:');
   try {

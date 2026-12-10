@@ -22,7 +22,7 @@ import type { TextFit } from './layout.ts';
 import type { PrintJob } from '../printer.ts';
 
 export const BRAND_TEXT = '纸纸文创';
-export const FOOTER_TEXT = '纸制品默认微瑕，不退不换';
+export const FOOTER_TEXT = '纸制品默认微瑕，NO退NO换';
 export const PRICE_PREFIX = '价格';
 export const DEFAULT_TIME_ZONE = 'Asia/Shanghai';
 

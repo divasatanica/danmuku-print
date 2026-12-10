@@ -236,8 +236,8 @@ test('价格行不大于 VIP 行，仍大于时间行', () => {
   assert.ok(vip.y1 - vip.y0 > time.y1 - time.y0, 'VIP 应仍大于时间行');
 });
 
-test('免责声明原文固定为纸制品默认微瑕，不退不换', () => {
-  assert.equal(FOOTER_TEXT, '纸制品默认微瑕，不退不换');
+test('免责声明原文固定为纸制品默认微瑕，NO退NO换', () => {
+  assert.equal(FOOTER_TEXT, '纸制品默认微瑕，NO退NO换');
   assert.equal(PRICE_PREFIX, '价格');
   const bitmap = renderLabelBitmap(job());
   const bounds = inkBounds(bitmap, ROW_WINDOW.footer);

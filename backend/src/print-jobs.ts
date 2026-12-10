@@ -108,6 +108,21 @@ export class PrintJobs {
       .get(state)!.total as number;
   }
 
+  dayCounts(now = new Date()): { succeeded: number; failed: number } {
+    // 统计范围按服务器本地时间的当天 00:00 到次日 00:00；created_at 是 UTC ISO 字符串，
+    // 用同样格式的边界做字符串比较即可。升级前的任务 created_at 为 NULL，回退到入队时的 timestamp。
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
+    const createdAt = "COALESCE(created_at, strftime('%Y-%m-%dT%H:%M:%fZ', timestamp / 1000.0, 'unixepoch'))";
+    const row = this.db.prepare(`
+      SELECT COUNT(CASE WHEN state = 'succeeded' THEN 1 END) AS succeeded,
+             COUNT(CASE WHEN state = 'failed' THEN 1 END) AS failed
+      FROM print_jobs
+      WHERE ${createdAt} >= ? AND ${createdAt} < ?
+    `).get(start.toISOString(), end.toISOString()) as { succeeded: number; failed: number } | undefined;
+    return { succeeded: row?.succeeded ?? 0, failed: row?.failed ?? 0 };
+  }
+
   claimNext(): { id: number; job: PrintJob } | undefined {
     const row = this.db.prepare(`
       UPDATE print_jobs SET state = 'printing'

@@ -36,8 +36,6 @@ export class Listener {
   private limit: number | null = null;
   private remaining: number | null = null;
   private activeJobId: number | undefined;
-  private succeeded = 0;
-  private failed = 0;
   private connectionError: string | null = null;
   private socket: WebSocket | undefined;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
@@ -60,12 +58,12 @@ export class Listener {
 
   status() {
     const {
-      phase, connection, keywordInput, limit, remaining,
-      succeeded, failed, connectionError,
+      phase, connection, keywordInput, limit, remaining, connectionError,
     } = this;
     const printing = this.activeJobId !== undefined;
     const queued = this.jobs.count('pending');
     const unconfirmed = this.jobs.count('printing') - Number(printing);
+    const { succeeded, failed } = this.jobs.dayCounts();
     return {
       phase, connection, keywords: keywordInput, limit, remaining,
       queued, printing, succeeded, failed, unconfirmed, connectionError,
@@ -79,7 +77,7 @@ export class Listener {
     this.keywordInput = input;
     this.keywords = terms;
     this.limit = this.remaining = null;
-    this.succeeded = this.failed = this.reconnectAttempts = 0;
+    this.reconnectAttempts = 0;
     this.connectionError = null;
     this.phase = 'listening';
     this.connection = 'connecting';
@@ -221,7 +219,6 @@ export class Listener {
           this.activeJobId = undefined;
         }
         this.jobs.finish(next.id, state);
-        this[state]++;
       }
     } finally {
       this.queue = undefined;

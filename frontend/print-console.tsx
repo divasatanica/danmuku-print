@@ -29,9 +29,10 @@ export function PrintConsole({ status, draft, busy, apiError, pollFailed, edit, 
         <dl className="stats">
           <div><dt>剩余额度</dt><dd>{remaining}</dd></div>
           <div><dt>排队数</dt><dd>{status?.queued ?? '—'}</dd></div>
-          <div><dt>成功数</dt><dd>{status?.succeeded ?? '—'}</dd></div>
-          <div><dt>失败数</dt><dd>{status?.failed ?? '—'}</dd></div>
+          <div><dt>今日成功</dt><dd>{status?.succeeded ?? '—'}</dd></div>
+          <div><dt>今日失败</dt><dd>{status?.failed ?? '—'}</dd></div>
         </dl>
+        <p className="hint">「今日成功」与「今日失败」按服务器本地时间的当天（00:00 起）统计，跨天自动归零；排队数为当前等待打印的任务数。</p>
         {status?.printing && <p className="hint">正在处理 1 条打印任务。</p>}
       </section>
 

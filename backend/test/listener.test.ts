@@ -91,11 +91,13 @@ test('filters chat, applies quota at admission, and drains in order after stop',
   assert.equal(viewers.lookup('gift'), undefined);
   const nextRoom = once(source, 'connection');
   listener.start('hello');
-  assert.equal(listener.status().succeeded, 0);
+  // 成功/失败数按服务器时间当天统计，不再随监听会话重启而清零。
+  assert.equal(listener.status().succeeded, 3);
+  assert.equal(listener.status().failed, 1);
   const [otherRoom] = await nextRoom;
   listener.setLimit(1);
   otherRoom.send(JSON.stringify(chat('2', 'numbered', 'hello', '321')));
-  await until(() => listener.status().failed === 1);
+  await until(() => listener.status().failed === 2);
   assert.equal(listener.status().remaining, 0);
   assert.equal(printed.at(-1)?.viewerNumber, 3);
 });
