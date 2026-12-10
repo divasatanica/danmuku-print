@@ -65,6 +65,30 @@ function jobStates(database: DatabaseSync) {
     .all().map(({ event_id, state }) => [event_id, state]);
 }
 
+test('updates viewer nicknames only for matching chat admitted within quota', async (t) => {
+  const { listener, database, send } = await startListener(t, '报名');
+  const event = (id: string, content: string, nickname: string) => ({
+    ...chat(id, 'same-user', content), user: { id: 'same-user', nickname },
+  });
+  const viewer = () => ({ ...database.prepare('SELECT number, nickname FROM viewers WHERE uid = ?').get('same-user') });
+
+  await send(event('first', '报名', '原昵称'));
+  assert.deepEqual(viewer(), { number: 1, nickname: '原昵称' });
+  await send(event('miss', '晚上好', '普通聊天昵称'));
+  assert.deepEqual(viewer(), { number: 1, nickname: '原昵称' });
+  listener.setLimit(1);
+  await send(event('second', '我要报名', '新昵称'));
+  assert.deepEqual(viewer(), { number: 1, nickname: '新昵称' });
+  await send(event('blocked', '报名', '额度耗尽后的昵称'));
+  assert.deepEqual(viewer(), { number: 1, nickname: '新昵称' });
+  listener.setLimit(null);
+  await send(event('third', '报名', '最新昵称'));
+  await listener.drained();
+  assert.deepEqual(viewer(), { number: 1, nickname: '最新昵称' });
+  assert.deepEqual(database.prepare('SELECT nickname FROM print_jobs ORDER BY id').all().map(row => row.nickname),
+    ['原昵称', '新昵称', '最新昵称']);
+});
+
 test('persists keyword matches once per chat and skips unmatched chat', async (t) => {
   const { listener, database, send } = await startListener(t, ' Hello,欢迎，\n 报名 ');
   await send(
@@ -80,7 +104,9 @@ test('persists keyword matches once per chat and skips unmatched chat', async (t
     ['english', 'succeeded'], ['chinese', 'succeeded'], ['multiple', 'succeeded'], ['newline', 'succeeded'],
   ]);
   const unmatchedViewer = database.prepare('SELECT number FROM viewers WHERE uid = ?').get('first');
-  assert.equal(unmatchedViewer?.number, 1);
+  assert.equal(unmatchedViewer, undefined);
+  const firstMatch = database.prepare('SELECT number FROM viewers WHERE uid = ?').get('second');
+  assert.equal(firstMatch?.number, 1);
 });
 
 test('reserves limited print slots while the printer is busy', async (t) => {
@@ -114,19 +140,26 @@ test('reserves limited print slots while the printer is busy', async (t) => {
   assert.equal(listener.status().remaining, 0);
   assert.deepEqual(jobStates(database), [['first', 'succeeded'], ['second', 'failed']]);
   assert.deepEqual(printed, ['first', 'second']);
+  assert.equal(database.prepare('SELECT number FROM viewers WHERE uid = ?').get('3'), undefined);
+  assert.equal(database.prepare('SELECT number FROM viewers WHERE uid = ?').get('2')?.number, 2);
 });
 
 test('resets the quota and admits more matching chat after clearing it', async (t) => {
   const { listener, database, send } = await startListener(t, '报名');
   listener.setLimit(1);
   await send(chat('initial', '1', '报名'), chat('blocked', '2', '报名'));
+  assert.equal(database.prepare('SELECT number FROM viewers WHERE uid = ?').get('2'), undefined);
   listener.setLimit(1);
   await send(chat('reset', '2', '报名'), chat('blocked-again', '3', '报名'));
+  assert.equal(database.prepare('SELECT number FROM viewers WHERE uid = ?').get('2')?.number, 2);
+  assert.equal(database.prepare('SELECT number FROM viewers WHERE uid = ?').get('3'), undefined);
   listener.setLimit(null);
   await send(chat('unlimited-1', '3', '报名'), chat('unlimited-2', '4', '报名'));
   await listener.drained();
 
   assert.equal(listener.status().remaining, null);
+  assert.equal(database.prepare('SELECT number FROM viewers WHERE uid = ?').get('3')?.number, 3);
+  assert.equal(database.prepare('SELECT number FROM viewers WHERE uid = ?').get('4')?.number, 4);
   assert.deepEqual(jobStates(database), [
     ['initial', 'succeeded'], ['reset', 'succeeded'], ['unlimited-1', 'succeeded'], ['unlimited-2', 'succeeded'],
   ]);

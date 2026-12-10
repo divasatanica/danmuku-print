@@ -171,19 +171,20 @@ export class Listener {
         typeof user.nickname !== 'string' || typeof content !== 'string' ||
         typeof id !== 'string' || !id || typeof ts !== 'number' || !Number.isFinite(ts)) return;
 
-    let viewerNumber: number;
-    try {
-      viewerNumber = this.viewers.numberFor(user.id);
-    } catch (error) {
-      console.error('无法分配观众编号', error);
-      return;
-    }
     if (this.remaining === 0) return;
     const text = normalizeMatchText(content);
     const matches = this.keywords.length
       ? this.keywords.some(keyword => text.includes(keyword))
       : decimalNumber.test(text);
     if (!matches) return;
+
+    let viewerNumber: number;
+    try {
+      viewerNumber = this.viewers.numberFor(user.id, user.nickname);
+    } catch (error) {
+      console.error('无法分配观众编号', error);
+      return;
+    }
 
     const roomId = typeof event.roomId === 'string' ? event.roomId : '';
     try {

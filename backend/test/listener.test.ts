@@ -61,10 +61,15 @@ test('filters chat, applies quota at admission, and drains in order after stop',
   send(chat('1', '90071992547409931', 'say H E L L O', '321'));
   send(chat('2', '90071992547409931', '世界'));
   send(chat('over', 'numbered', 'hello'));
-  await until(() => listener.status().queued === 1 && viewers.lookup('numbered') === 3);
+  const received = once(socket, 'pong');
+  socket.ping();
+  await received;
+  await until(() => listener.status().queued === 1);
+  assert.equal(viewers.lookup('first'), undefined);
+  assert.equal(viewers.lookup('numbered'), undefined);
   assert.equal(listener.status().remaining, 0);
   assert.deepEqual(printed, [{
-    viewerNumber: 2, nickname: '观众', content: 'say H E L L O', roomId: '321', eventId: '1', timestamp: 42,
+    viewerNumber: 1, nickname: '观众', content: 'say H E L L O', roomId: '321', eventId: '1', timestamp: 42,
   }]);
 
   listener.setLimit(1);
@@ -85,7 +90,7 @@ test('filters chat, applies quota at admission, and drains in order after stop',
   gate.resolve();
   await until(() => listener.status().phase === 'idle');
   assert.deepEqual(printed.map(({ eventId, viewerNumber }) => [eventId, viewerNumber]),
-    [['1', 2], ['2', 2], ['3', 3], ['4', 1]]);
+    [['1', 1], ['2', 1], ['3', 2], ['4', 3]]);
   assert.equal(listener.status().succeeded, 3);
   assert.equal(listener.status().failed, 1);
   assert.equal(viewers.lookup('gift'), undefined);
@@ -99,7 +104,7 @@ test('filters chat, applies quota at admission, and drains in order after stop',
   otherRoom.send(JSON.stringify(chat('2', 'numbered', 'hello', '321')));
   await until(() => listener.status().failed === 2);
   assert.equal(listener.status().remaining, 0);
-  assert.equal(printed.at(-1)?.viewerNumber, 3);
+  assert.equal(printed.at(-1)?.viewerNumber, 2);
 });
 
 test('defaults to whole decimal numbers after removing whitespace', async (t) => {
@@ -133,9 +138,13 @@ test('defaults to whole decimal numbers after removing whitespace', async (t) =>
       id, roomId: '123', type: 'chat', ts: 42, user: { id, nickname: '观众' }, data: { content },
     }));
   });
-  await until(() => viewers.lookup(String(accepted.length + rejected.length)) !== undefined);
+  const received = once(socket, 'pong');
+  socket.ping();
+  await received;
   await listener.drained();
   assert.deepEqual(printed, accepted);
+  accepted.forEach((_, index) => assert.equal(viewers.lookup(String(index + 1)), index + 1));
+  rejected.forEach((_, index) => assert.equal(viewers.lookup(String(accepted.length + index + 1)), undefined));
 });
 
 test('changes keywords while listening without reconnecting or resetting quota', async (t) => {
@@ -182,6 +191,10 @@ test('changes keywords while listening without reconnecting or resetting quota',
   await listener.drained();
 
   assert.deepEqual(printed, ['我要报名', 'say HELLO', '世界']);
+  assert.equal(viewers.lookup('2'), undefined);
+  assert.equal(viewers.lookup('3'), undefined);
+  assert.equal(viewers.lookup('4'), 2);
+  assert.equal(viewers.lookup('5'), 3);
   assert.equal(listener.status().limit, 10);
   assert.equal(listener.status().remaining, 7);
   assert.equal(listener.status().connection, 'connected');
@@ -194,8 +207,8 @@ test('viewer numbers survive reopening and preserve long string UIDs', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'danmaku-test-'));
   const database = join(directory, 'viewers.sqlite');
   const first = new Viewers(database);
-  assert.equal(first.numberFor('90071992547409931'), 1);
-  assert.equal(first.numberFor('90071992547409932'), 2);
+  assert.equal(first.numberFor('90071992547409931', '观众一'), 1);
+  assert.equal(first.numberFor('90071992547409932', '观众二'), 2);
   first.close();
   const reopened = new Viewers(database);
   // 先关闭数据库再删目录：Windows 上删除被打开的文件会失败。
@@ -203,8 +216,8 @@ test('viewer numbers survive reopening and preserve long string UIDs', (t) => {
     reopened.close();
     rmSync(directory, { recursive: true, force: true });
   });
-  assert.equal(reopened.numberFor('90071992547409931'), 1);
-  assert.equal(reopened.numberFor('another'), 3);
+  assert.equal(reopened.numberFor('90071992547409931', '观众一的新昵称'), 1);
+  assert.equal(reopened.numberFor('another', '新观众'), 3);
 });
 
 test('resumes pending prints in order after reopening and preserves unconfirmed prints', async (t) => {
